@@ -2,12 +2,14 @@
 
 > **Sources de vérité actuelles :** lire d’abord [`docs/L-PREP-VISION.md`](docs/L-PREP-VISION.md) (décisions) et [`docs/L-PREP-STATE.md`](docs/L-PREP-STATE.md) (état/reprise), puis les documents historiques et les sources pertinents. **Toutes les consignes techniques ci-dessous restent applicables** (inspection ciblée, sécurité du contrôleur, tests, environnement, exclusions, préservation des modifications locales). En cas de contradiction sur la vision ou la prochaine tâche, les deux documents canoniques priment ; ne pas supprimer d’instruction de sécurité.
 
-Ce dépôt contient deux composants liés mais exécutés séparément : le catalogue web PluginLib à la racine et l’application macOS dans `controller/`. Toute intervention doit préserver cette séparation et rester entièrement hors ligne à l’exécution.
+> **Collaboration et passation.** Consulter aussi [`docs/L-PREP-WORKFLOW.md`](docs/L-PREP-WORKFLOW.md) au début de chaque conversation.
+
+Ce dépôt héberge L-Prep et sa bibliothèque personnelle PluginLib. L-Prep fonctionne hors ligne et son développement est en pause jusqu’à décision explicite de reprise. LPC relève désormais du dépôt indépendant `regieface/lpc`, dans `~/Documents/LPC`. Les références à `controller/` ci-dessous concernent le code et les outils historiques encore présents ici, dont les protections restent applicables.
 
 ## Inspection ciblée
 
 - Commencer par `STATUS.md`, `TASKS.md` et `ARCHITECTURE.md`, puis ouvrir seulement les fichiers associés à la tâche.
-- Pour les décisions de conception, consulter `PRODUCT_VISION.md`, référence produit évolutive de PluginLib et PLC. Ce document ne décrit pas l’état du code : ne pas considérer ses fonctionnalités comme développées ni transformer automatiquement ses objectifs en tâches de développement.
+- Pour les décisions de conception, consulter `PRODUCT_VISION.md`, référence historique de PluginLib et de l’ancien PLC. Ce document ne décrit pas l’état du code : ne pas considérer ses fonctionnalités comme développées ni transformer automatiquement ses objectifs en tâches de développement.
 - Pour PluginLib, privilégier `app.js`, les modules `*.mjs`, `data/overrides.json`, `data/descriptions-fr.json`, `sources/vendors.json` et le script concerné. Ne pas charger tout `data/plugins.json` sans besoin précis.
 - Pour Controller, partir de `controller/Profiles/`, puis de `ControllerCore`; n’ouvrir les adaptateurs AppKit/CoreMIDI/OSC/Accessibility utiles qu’ensuite.
 - Chercher avec `rg` avant d’ajouter un type, un protocole, une adresse OSC, un mapping MIDI ou un outil déjà présent.
