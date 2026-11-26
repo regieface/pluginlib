@@ -6,18 +6,22 @@
   <title>L-Prep — Constructeur de sessions</title>
   <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body data-workspace-mode="home">
   <header class="topbar">
     <h1><img class="header-logo" src="logo-lprep.png" alt="L-Prep" width="420" height="140"></h1>
-    <details class="project-menu" name="lprep-header">
-      <summary title="Menu Projet"><span class="header-name" id="project-name">Projet</span></summary>
+    <button id="inspect-rack2" class="primary" type="button">Ouvrir une session .rack2</button>
+    <button id="new-rack2-session" type="button">Nouvelle session .rack2</button>
+    <button id="rack2-workspace-download" class="primary" type="button">Exporter une copie .rack2</button>
+    <details id="json-project-menu" class="project-menu" name="lprep-header">
+      <summary title="Menu Projet"><span class="compatibility-label">Projets JSON</span><span class="header-name" id="project-name">Projet</span></summary>
       <div class="project-actions">
+        <button id="resume-json-project" type="button">Reprendre le travail dans L-Prep</button>
         <button id="new-project">Nouveau projet</button>
         <button id="rename-project">Renommer le projet</button>
         <h2>Ouvrir un projet enregistré</h2>
         <div id="saved-projects" class="saved-list"></div>
+        <button id="project-versions" type="button">Versions du projet actif…</button>
         <h2>Importer / Exporter</h2>
-        <button id="inspect-rack2" type="button">Lire un projet LiveProfessor (.rack2)</button>
         <button id="open-project">Importer un JSON</button>
         <button id="export-project">Exporter JSON</button>
         <button id="demo-project">Charger la démonstration</button>
@@ -38,6 +42,8 @@
       </svg>
     </button>
     <div class="toolbar-scroll" role="group" aria-label="Session et commandes">
+      <small id="project-save-status" role="status"></small>
+      <small id="rack2-export-status" role="status"></small>
       <button id="target-machine" class="header-status" type="button">Machine non définie</button>
       <button id="sample-rate" class="header-status" type="button">— kHz</button>
       <span id="routing-status" class="header-status">Patch —</span>
@@ -51,15 +57,22 @@
       <summary aria-label="Fonctions secondaires" title="Fonctions secondaires">⋯</summary>
       <div class="project-actions">
         <button id="open-full-library" type="button" aria-controls="full-library-view" aria-expanded="false">Bibliothèque complète</button>
+        <button id="open-local-installations" type="button">Installations locales AU/VST3…</button>
+        <button id="ilok-v1-open" type="button">Importer un CSV iLok…</button>
         <button id="open-presets">Presets</button>
         <button id="open-color-rules" type="button">Dictionnaire de couleurs</button>
-        <button data-view="diagnostics">Diagnostics <span id="diagnostic-count">0</span></button>
+        <button data-view="diagnostics" hidden>Diagnostics <span id="diagnostic-count">0</span></button>
       </div>
     </details>
   </header>
   <div id="notice" role="status" aria-live="polite"></div>
   <main class="workspace">
-    <section id="builder-view" class="view active">
+    <section id="welcome-view" class="view active" aria-labelledby="welcome-title">
+      <h2 id="welcome-title">Préparer une session LiveProfessor</h2>
+      <p>Ouvre un fichier .rack2, puis exporte une copie de la session préparée.</p>
+      <p id="project-resume-status" class="session-creation-warning" role="status" hidden></p>
+    </section>
+    <section id="builder-view" class="view">
       <div class="editor">
         <button id="toggle-settings" class="panel-tab" aria-controls="chain-settings" aria-expanded="false">Chaîne</button>
         <aside id="chain-settings" class="panel settings" hidden>
@@ -80,15 +93,21 @@
                 <h2 id="rack2-workspace-title">Projet LiveProfessor</h2>
                 <p id="rack2-workspace-summary"></p>
               </div>
-              <button id="rack2-workspace-close" type="button">← Revenir au projet L-Prep</button>
+              <button id="rack2-workspace-close" type="button">Fermer la session .rack2</button>
             </div>
-            <p class="rack2-workspace-safety"><strong>Édition native sécurisée :</strong> seuls les noms, couleurs et ordres des chaînes sont modifiables.
-              Formats, plugins, états AU/VST3, snapshots et Patch restent en lecture seule.
-              L’enregistrement télécharge uniquement une nouvelle copie .rack2, jamais l’original.</p>
+            <p class="rack2-workspace-safety">L-Prep travaille sur une copie de la session. L’export télécharge une nouvelle copie .rack2 et préserve l’original.</p>
             <p id="rack2-workspace-error" role="alert"></p>
             <div class="rack2-workspace-actions">
+              <button id="rack2-workspace-add-batch" type="button">Ajouter des chaînes…</button>
+              <button id="rack2-workspace-add-mono" type="button" hidden>Ajouter une chaîne</button>
+              <select id="rack2-workspace-add-format" aria-label="Format de la nouvelle chaîne" hidden>
+                <option value="mono">Mono → mono</option>
+                <option value="stereo">Stéréo → stéréo</option>
+                <option value="mono-stereo">Mono → stéréo</option>
+              </select>
+              <button id="rack2-workspace-variants" type="button" hidden>Variantes du fichier</button>
+              <button id="rack2-workspace-donor" type="button" hidden>Insertion technique</button>
               <button id="rack2-workspace-reset" type="button">Annuler les changements</button>
-              <button id="rack2-workspace-download" type="button" class="primary">Enregistrer une nouvelle copie .rack2</button>
             </div>
           </section>
             <div class="chain-scroll" role="region" aria-label="Chaînes de la session" tabindex="0">
@@ -98,10 +117,12 @@
               <details id="add-chain-menu">
                 <summary id="add-chain" aria-label="Créer une chaîne">＋</summary>
                 <form class="chain-create-menu">
+                  <label>Nom<input name="name" required placeholder="Nom de la chaîne"></label>
                   <label>Type<select name="role"></select></label>
                   <label>Entrée<select name="inputFormat"><option value="mono">Mono</option><option value="stereo" selected>Stéréo</option></select></label>
                   <label>Sortie<select name="outputFormat"><option value="mono">Mono</option><option value="stereo" selected>Stéréo</option></select></label>
                   <button type="submit" class="primary">Créer</button>
+                  <button id="add-chain-batch" type="button">Ajouter plusieurs chaînes…</button>
                 </form>
               </details>
               <select id="preset-list" aria-label="Insérer un preset structurel" hidden></select>
@@ -115,7 +136,12 @@
             <div class="patch-workspace">
               <div class="patch-header"><button id="propose-patch" type="button"
                 title="Calculer une proposition d’affectation, à confirmer avant de l’appliquer">AUTOPATCH</button>
-                <button id="clear-patch" type="button">CLEAR PATCH</button></div>
+                <button id="clear-patch" type="button">CLEAR PATCH</button>
+                <button id="native-patch-batch-start" type="button" hidden>Préparer le Patch</button>
+                <button id="native-patch-batch-apply" type="button" hidden>Confirmer le Patch</button>
+                <button id="native-patch-batch-cancel" type="button" hidden>Annuler</button>
+                <span id="native-patch-batch-status" role="status" hidden></span>
+              </div>
               <div id="patch-proposal"></div>
               <div class="patch-table-container">
                 <table class="patch-table" aria-label="Patch de la session">
@@ -131,11 +157,15 @@
           </section>
         </section>
         <aside id="plugin-library" class="panel library" hidden>
-          <h2>Plugins</h2>
-          <div class="library-tabs" role="group" aria-label="Périmètre des plugins">
-            <button data-scope="owned" aria-pressed="true">Ma collection</button>
-            <button data-scope="all" aria-pressed="false">Catalogue</button>
+          <h2>Bibliothèque personnelle</h2>
+          <p id="personal-library-context" role="status"></p>
+          <small id="native-library-help">Double-cliquez sur un plugin pour l’ajouter aux chaînes sélectionnées.</small>
+          <div class="library-filters-status" role="group" aria-label="Filtres de la bibliothèque personnelle">
+            <label><input type="checkbox" id="library-license-active" checked> Licence active</label>
+            <label><input type="checkbox" id="library-installation-present" checked> Installation présente</label>
           </div>
+          <small id="personal-library-summary" class="personal-library-summary" aria-live="polite"></small>
+          <button id="library-review-installations" type="button" hidden>Vérifier les observations locales</button>
           <input type="search" id="plugin-search" placeholder="Rechercher…" aria-label="Rechercher un plugin">
           <div class="library-filters">
             <select id="plugin-treatment" aria-label="Type de traitement">
@@ -157,7 +187,7 @@
       </div>
       <iframe id="full-library-frame" title="Catalogue et gestion de Ma collection"></iframe>
     </section>
-    <section id="diagnostics-view" class="view"><h2>Diagnostics structurels</h2><div id="diagnostic-list"></div></section>
+    <section id="diagnostics-view" class="view internal-tool"><h2>Diagnostics structurels</h2><div id="diagnostic-list"></div></section>
   </main>
   <div id="builder-context-menu" class="builder-context-menu" hidden><button type="button"></button></div>
   <dialog id="create-document-dialog" class="audio-dialog" aria-labelledby="create-document-title">
@@ -172,17 +202,40 @@
       </div>
     </form>
   </dialog>
+  <dialog id="rack2-departure-dialog" aria-labelledby="rack2-departure-title">
+    <h2 id="rack2-departure-title">Modifications non sauvegardées</h2>
+    <p id="rack2-departure-status" role="status">Enregistrer les modifications dans une nouvelle copie .rack2 ?</p>
+    <div class="dialog-actions">
+      <button id="rack2-departure-save" type="button">Enregistrer</button>
+      <button id="rack2-departure-discard" type="button">Ne pas enregistrer</button>
+      <button id="rack2-departure-continue" type="button" hidden>Continuer après vérification du fichier</button>
+      <button id="rack2-departure-cancel" type="button" autofocus>Annuler</button>
+    </div>
+  </dialog>
+  <dialog id="project-versions-dialog" aria-labelledby="project-versions-title">
+    <form id="project-versions-form" class="chain-settings-form">
+      <h2 id="project-versions-title">Versions du projet actif</h2>
+      <p>L’état actuel sera conservé dans l’historique avant la restauration.</p>
+      <label>Version à restaurer <select name="revision" required></select></label>
+      <p id="project-versions-status" role="status"></p>
+      <div class="dialog-actions">
+        <button type="button" id="project-versions-cancel">Annuler</button>
+        <button type="submit">Restaurer la version</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="create-session-dialog" aria-labelledby="create-session-title">
-    <form id="create-session-form">
+    <form id="create-session-form" novalidate>
       <header class="session-draft-header">
-        <div><h2 id="create-session-title">Nouvelle session</h2><p>Préparez la session et ses chaînes.</p></div>
+        <div><h2 id="create-session-title">Nouvelle session</h2><p id="session-draft-description">Préparez la session et ses chaînes.</p></div>
         <div class="session-draft-fields">
-          <label>Nom de session<input name="sessionName" autocomplete="off" autofocus></label>
-          <label>Machine cible<select name="machine"></select></label>
-          <label>Profil d’environnement<select name="environment"></select></label>
+          <label>Nom de session<input name="sessionName" autocomplete="off" required autofocus></label>
+          <label id="session-machine-field">Machine cible<select name="machine"></select></label>
+          <label>Profil audio<select name="environment"></select></label>
           <label>Fréquence<select name="sampleRate"><option value="48000">48 kHz</option><option value="96000">96 kHz</option></select></label>
         </div>
         <div id="session-draft-general-errors" class="field-errors" role="alert"></div>
+        <p id="session-native-limits" class="session-creation-warning" hidden></p>
         <div class="session-chain-counts" role="group" aria-label="Nombre de chaînes">
           <label>Inserts <input name="insertCount" type="number" min="0" step="1" value="0"></label>
           <label>FX <input name="fxCount" type="number" min="0" step="1" value="0"></label>
@@ -196,13 +249,231 @@
         <p id="session-draft-empty">Aucune chaîne — cette session reste valide.</p>
       </div>
       <footer class="session-draft-footer">
-        <p>La session, ses presets et son patch seront enregistrés en une seule opération.</p>
+        <p id="session-draft-operation">La session, ses presets et son patch seront enregistrés en une seule opération.</p>
         <div class="proposal-actions">
           <button type="submit" id="prepare-session" class="primary" disabled>Créer la session</button>
           <button type="button" id="cancel-create-session">Annuler</button>
         </div>
       </footer>
     </form>
+  </dialog>
+  <dialog id="ilok-v1-dialog" class="audio-dialog local-installations-dialog" aria-labelledby="ilok-v1-title">
+    <h2 id="ilok-v1-title">Importer un CSV iLok</h2>
+    <p id="ilok-v1-context" role="status"></p>
+    <label for="ilok-v1-csv">Sélectionner l’export iLok</label>
+    <input id="ilok-v1-csv" type="file" accept=".csv,text/csv">
+    <p id="ilok-v1-account"></p>
+    <p id="ilok-v1-summary" role="status"></p>
+    <ul id="ilok-v1-rows" class="rack2-variants-list" aria-label="Récapitulatif de l’importation"></ul>
+    <details id="ilok-v1-observations" hidden>
+      <summary>Observations historiques expirées</summary>
+      <p>Les déclarations iLok sont conservées dans le récapitulatif. Ces observations ne sont pas importées.</p>
+      <ul id="ilok-v1-observations-rows" class="rack2-variants-list"></ul>
+    </details>
+    <details id="ilok-v1-cards" hidden>
+      <summary>Fiches personnelles proposées</summary>
+      <p>Ces effets ont une source fabricant. Leur création est à l’étude.</p>
+      <ul id="ilok-v1-cards-rows" class="rack2-variants-list"></ul>
+    </details>
+    <details id="ilok-v1-review" hidden>
+      <summary>Lignes à vérifier</summary>
+      <ul id="ilok-v1-review-rows" class="rack2-variants-list"></ul>
+    </details>
+    <details id="ilok-v1-conserved" hidden>
+      <summary>Licences conservées</summary>
+      <ul id="ilok-v1-conserved-rows" class="rack2-variants-list"></ul>
+    </details>
+    <details id="ilok-v1-backup" hidden>
+      <summary>Sauvegarde indépendante chiffrée</summary>
+      <p>La première écriture exige un fichier indépendant vérifié. Les sauvegardes internes restent dans le navigateur.</p>
+      <label>Phrase secrète <input id="ilok-v1-secret" type="password" autocomplete="off"></label>
+      <button id="ilok-v1-export" type="button">Exporter la sauvegarde chiffrée</button>
+      <label>Rouvrir la sauvegarde <input id="ilok-v1-backup-file" type="file"></label>
+    </details>
+    <button id="ilok-v1-confirm" type="button" disabled>Confirmer l’importation</button>
+    <button id="ilok-v1-close" type="button">Fermer</button>
+    <button id="open-ilok-csv-preview" type="button">Inspection détaillée</button>
+    <p id="ilok-v1-status" role="status" aria-live="polite"></p>
+  </dialog>
+  <dialog id="ilok-csv-preview-dialog" class="audio-dialog local-installations-dialog" aria-labelledby="ilok-csv-preview-title">
+    <h2 id="ilok-csv-preview-title">Inspection d'un export CSV iLok</h2>
+    <p>Les choix enregistrés peuvent être repris en rouvrant le même export iLok. Aucun droit n’est importé.</p>
+    <p id="ilok-csv-collection-context" role="status"></p>
+    <button id="ilok-csv-open-library" type="button">Afficher la bibliothèque personnelle</button>
+    <label for="ilok-csv-preview-file">Ouvrir un CSV local UTF-8 ou UTF-16 avec BOM (2 Mo maximum)</label>
+    <input type="file" id="ilok-csv-preview-file" accept=".csv,text/csv">
+    <p id="ilok-csv-preview-status" role="status" aria-live="polite">Choisir un export CSV iLok local.</p>
+    <label id="ilok-csv-source-account-field" hidden>Compte source de l’export
+      <select id="ilok-csv-source-account"></select>
+    </label>
+    <p id="ilok-csv-transaction-summary" role="status" aria-live="polite"></p>
+    <p id="ilok-csv-rights-summary" role="status" aria-live="polite"></p>
+    <ul id="ilok-csv-preview-results" class="rack2-variants-list" aria-label="Lignes CSV en lecture seule"></ul>
+    <div id="ilok-csv-page-controls" hidden>
+      <button id="ilok-csv-page-prev" type="button">Page précédente</button>
+      <span id="ilok-csv-page-status" role="status" aria-live="polite"></span>
+      <button id="ilok-csv-page-next" type="button">Page suivante</button>
+    </div>
+    <section id="ilok-csv-review-controls" hidden aria-labelledby="ilok-csv-review-title">
+      <h3 id="ilok-csv-review-title">Rapprochement manuel</h3>
+      <p id="ilok-csv-review-instructions"></p>
+      <label for="ilok-csv-review-column">Colonne produit</label>
+      <select id="ilok-csv-review-column"></select>
+      <label for="ilok-csv-review-row">Ligne CSV à examiner</label>
+      <select id="ilok-csv-review-row"></select>
+      <label for="ilok-csv-review-product">Fiche existante à associer</label>
+      <select id="ilok-csv-review-product"></select>
+      <button id="ilok-csv-review-apply" type="button">Ajouter ou remplacer la correspondance</button>
+      <button id="ilok-csv-review-clear" type="button">Effacer les correspondances provisoires</button>
+      <p id="ilok-csv-review-summary" role="status" aria-live="polite"></p>
+      <ul id="ilok-csv-review-decisions" aria-label="Correspondances provisoires"></ul>
+      <button id="ilok-csv-review-validate" type="button" disabled>Vérifier toutes les correspondances</button>
+      <p id="ilok-csv-review-validation" role="status" aria-live="polite"></p>
+      <button id="ilok-csv-save-draft" type="button" hidden>Enregistrer les correspondances pour reprendre</button>
+    </section>
+    <section id="ilok-csv-simulation" hidden aria-labelledby="ilok-csv-simulation-title">
+      <h3 id="ilok-csv-simulation-title">Simulation d’importation</h3>
+      <p>Confirmer les actions ligne par ligne dans l’aperçu. Les exports de cette boîte partagent un périmètre de test, sans vérification du compte. Fermer la boîte efface le registre simulé.</p>
+      <p id="ilok-csv-simulation-summary" role="status" aria-live="polite"></p>
+      <button id="ilok-csv-simulate" type="button" disabled>Simuler les actions confirmées</button>
+      <p id="ilok-csv-simulation-status" role="status" aria-live="polite"></p>
+    </section>
+    <section id="ilok-csv-first" hidden aria-labelledby="ilok-csv-first-title">
+      <h3 id="ilok-csv-first-title">Préparer une première licence</h3>
+      <p>Sélectionner une ligne déjà rapprochée. Vérifier le compte et la référence dans l’export avant de les saisir.</p>
+      <label>Compte source vérifié <input id="ilok-csv-first-account" autocomplete="off"></label>
+      <label>Référence iLok vérifiée <input id="ilok-csv-first-reference" autocomplete="off"></label>
+      <button id="ilok-csv-first-prepare" type="button">Verrouiller cette licence</button>
+      <p id="ilok-csv-first-summary" role="status" aria-live="polite"></p>
+      <div id="ilok-csv-first-backup" hidden>
+        <label>Phrase secrète de sauvegarde <input id="ilok-csv-first-secret" type="password" autocomplete="off"></label>
+        <button id="ilok-csv-first-export" type="button">Exporter la sauvegarde chiffrée</button>
+        <label>Rouvrir le fichier exporté <input id="ilok-csv-first-file" type="file"></label>
+      </div>
+      <p id="ilok-csv-first-status" role="status" aria-live="polite"></p>
+    </section>
+    <section id="ilok-csv-pilot" hidden aria-labelledby="ilok-csv-pilot-title">
+      <h3 id="ilok-csv-pilot-title">Première licence iLok</h3>
+      <p id="ilok-csv-pilot-details"></p>
+      <div id="ilok-csv-pilot-backup" hidden>
+        <label>Phrase secrète de la sauvegarde <input id="ilok-csv-pilot-secret" type="password" autocomplete="off"></label>
+        <label>Rouvrir la sauvegarde chiffrée <input id="ilok-csv-pilot-file" type="file"></label>
+      </div>
+      <button id="ilok-csv-pilot-apply" type="button" hidden>Enregistrer 1 licence — Pulsar Audio Smasher</button>
+      <p id="ilok-csv-pilot-status" role="status" aria-live="polite"></p>
+    </section>
+    <p id="ilok-csv-draft-status" role="status" aria-live="polite"></p>
+    <button id="ilok-csv-preview-close" type="button">Fermer</button>
+  </dialog>
+  <dialog id="local-installations-dialog" class="audio-dialog local-installations-dialog" aria-labelledby="local-installations-title">
+    <h2 id="local-installations-title">Installations locales AU/VST3</h2>
+    <p>Inventaire hors ligne des bundles détectés sur ce Mac. Ni licence active, ni chargement dans LiveProfessor, ni correspondance native prouvés.</p>
+    <label for="local-installations-file">Charger un relevé JSON local généré par le scanner</label>
+    <input id="local-installations-file" type="file" accept=".json,application/json">
+    <p id="local-installations-status" role="status">Aucun inventaire chargé.</p>
+    <div class="local-installations-filters">
+      <label>Rechercher<input id="local-installations-search" type="search" maxlength="256" placeholder="Nom, fabricant ou bundle" disabled></label>
+      <label>Format<select id="local-installations-format" disabled>
+        <option value="">AU et VST3</option><option value="AU">Audio Unit</option><option value="VST3">VST3</option>
+      </select></label>
+    </div>
+    <button id="local-installations-review" type="button" hidden>Voir les observations à vérifier</button>
+    <ul id="local-installations-results" class="rack2-variants-list" aria-live="polite"></ul>
+    <div id="local-installations-pages" class="proposal-actions" hidden>
+      <button id="local-installations-prev" type="button">Précédent</button>
+      <span id="local-installations-page" role="status"></span>
+      <button id="local-installations-next" type="button">Suivant</button>
+    </div>
+    <section id="local-installations-link-panel" class="local-installations-link-panel" hidden>
+      <h3>Associer une observation à une fiche existante</h3>
+      <p>Choisir la déclaration AU précise (un bundle peut héberger plusieurs plugins) ou le bundle VST3. Confirmation manuelle, conservée localement. Cette association ne prouve ni licence ni compatibilité LiveProfessor.</p>
+      <label>Déclaration / bundle<select id="local-installations-link-component"></select></label>
+      <label>Rechercher une fiche<input id="local-installations-link-search" type="search" placeholder="Au moins deux caractères" autocomplete="off"></label>
+      <label>Fiche de bibliothèque<select id="local-installations-link-product"></select></label>
+      <p id="local-installations-link-info" role="status"></p>
+      <div class="proposal-actions"><button id="local-installations-link-confirm" type="button" disabled>Confirmer l’association</button><button id="local-installations-link-remove" type="button" disabled>Dissocier</button><button id="local-installations-link-cancel" type="button">Fermer</button></div>
+    </section>
+    <p>Observations sauvegardées dans ce navigateur. Les décisions non traitées restent à vérifier après redémarrage. Aucun droit de licence créé, aucune insertion .rack2 autorisée.</p>
+    <button id="local-installations-close" type="button">Fermer</button>
+  </dialog>
+  <dialog id="rack2-donor-dialog" class="audio-dialog internal-tool" aria-labelledby="rack2-donor-title">
+    <h2 id="rack2-donor-title">Insertion native expérimentale</h2>
+    <p>Importer un fichier donneur <code>.rack2</code> créé dans LiveProfessor ou réutiliser une référence locale déjà vérifiée. Les donneurs privés ne quittent pas ce navigateur.</p>
+    <p>Greffes AU F6 mono/stéréo, RCompressor et ValhallaFreqEcho strictement attesté, uniquement sur des chaînes compatibles. Une chaîne mono vide peut également recevoir F6 puis RCompressor en une seule transaction si les deux modèles avant/après sont archivés et vérifiés. Pour deux chaînes sélectionnées, le lot F6 mono + stéréo exige deux donneurs distincts et compatibles provenant d’une même session LP. <strong>Toute autre opération est refusée dans la session de travail.</strong> Les AU inconnus restent limités à l’archivage en lecture seule et à un prototype séparé non validé.</p>
+    <p>La session doit être non modifiée depuis son ouverture. Aucune licence ni variante n'est déduite de ce fichier.</p>
+    <label>Fichier donneur LiveProfessor
+      <input id="rack2-donor-file" type="file" accept=".rack2,application/octet-stream" aria-describedby="rack2-donor-pair-help">
+    </label>
+    <p id="rack2-donor-pair-help">Pour réutiliser une paire AU AVANT/APRÈS déjà attestée : ouvrir d’abord le fichier AVANT comme projet LiveProfessor dans L-Prep, sélectionner sa chaîne, puis choisir ici le fichier APRÈS contenant le plugin. La reconnaissance exige les deux fichiers exacts et une preuve déjà autorisée ; un AU inconnu reste en lecture seule. Après confirmation, exporter uniquement une nouvelle copie .rack2. Pour une autre session cible, enregistrer d’abord la paire dans les modèles locaux et vérifier sa compatibilité.</p>
+    <fieldset>
+      <legend>Exemples LP locaux (source exacte ou modifications visuelles vérifiées)</legend>
+      <label>Modèle local<select id="rack2-donor-saved"><option value="">Aucun modèle chargé</option></select></label>
+      <div class="proposal-actions">
+        <button id="rack2-donor-load" type="button" disabled>Vérifier ce modèle</button>
+        <button id="rack2-donor-forget" type="button" disabled>Effacer ce modèle local</button>
+        <button id="rack2-donor-upgrade" type="button" disabled>Ajouter une référence à cet ancien modèle</button>
+        <label>Donneur AU à expérimenter (jamais une insertion)
+          <select id="rack2-donor-au-saved"><option value="">Aucun donneur AU qualifié</option></select>
+        </label>
+        <button id="rack2-donor-au-experiment" type="button" disabled>Exporter une copie AU expérimentale (non validée)</button>
+        <details>
+          <summary>Après le test LiveProfessor : attestation manuelle de cette paire AU</summary>
+          <p>Ouvrir la copie expérimentale dans LiveProfessor hors spectacle, vérifier le plugin, enregistrer la copie sous un autre nom, fermer puis rouvrir cette copie dans LiveProfessor. Revenir sur la session cible initiale dans L-Prep, avec la même chaîne sélectionnée. Le test LP reste une déclaration de l’utilisateur, non une preuve cryptographique.</p>
+          <label>Fichier .rack2 enregistré et rouvert dans LiveProfessor
+            <input id="rack2-donor-au-reopened-file" type="file" accept=".rack2">
+          </label>
+          <label><input id="rack2-donor-au-lp-confirmed" type="checkbox"> Je confirme avoir ouvert la copie expérimentale dans LiveProfessor, vérifié le plugin, sauvegardé et rouvert la copie avec succès.</label>
+          <button id="rack2-donor-au-diagnose" type="button" disabled>Comparer les deux copies (lecture seule)</button>
+          <p>Cette comparaison n’autorise jamais l’insertion et ne prouve pas un test LiveProfessor. Elle affiche uniquement les SHA-256, tailles et offsets des différences, jamais les états privés des plugins.</p>
+          <button id="rack2-donor-au-approve" type="button" disabled>Attester la paire AU après vérification stricte</button>
+          <button id="rack2-donor-au-provenance" type="button" disabled>Consulter la preuve locale (lecture seule)</button>
+          <button id="rack2-donor-au-revoke" type="button" disabled>Révoquer l’attestation de cette paire</button>
+          <p>Une copie réouverte non identique octet par octet sera refusée pour analyse. L’attestation se limite à cette paire avant/après et à LiveProfessor 2026.1.0 ; toute nouvelle session est soumise aux gardes du moteur natif, à une confirmation et à un export COPIE. Ce n’est pas une preuve de licence ni une validation de tous les hôtes et formats.</p>
+        </details>
+        <button id="rack2-donor-chain-atomic" type="button" disabled>Insérer F6 + RCompressor en une seule opération</button>
+        <button id="rack2-donor-multi-f6" type="button" disabled>Insérer F6 sur 2 chaînes (mono + stéréo) en une opération</button>
+        <button id="rack2-donor-multi-mono" type="button" disabled>Insérer deux F6 mono distincts sur 2 chaînes en une opération</button>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Donneurs et qualification AU locale</legend>
+      <label><input id="rack2-donor-save" type="checkbox"> Mémoriser le donneur et la session source de référence pour réutilisation sécurisée</label>
+      <p>Ces deux fichiers peuvent contenir des réglages, snapshots et données privées. Ils resteront dans le stockage local de ce navigateur et pourront être effacés ici. Aucun transfert réseau.</p>
+      <label>Rechercher une fiche existante de la bibliothèque<input id="rack2-donor-product-search" type="search" placeholder="Au moins deux caractères" autocomplete="off"></label>
+      <label>Fiche de produit confirmée manuellement<select id="rack2-donor-product"><option value="">Choisir une fiche...</option></select></label>
+      <button id="rack2-donor-au-archive" type="button" disabled>Archiver ce donneur AU qualifié (lecture seule)</button>
+      <p>Un donneur AU qualifié mais non validé dans LiveProfessor peut être archivé et servir à générer une copie expérimentale. Il ne devient <strong>jamais insérable</strong> dans la session de travail par cette action.</p>
+      <p>L'association avec une fiche ne prouve ni installation ni licence. Le laboratoire AU ne donne aucune autorisation d’insertion dans une session de travail. Les anciens modèles sans référence source restent limités à leur SHA exact ; seuls les modèles F6 mono sur KICK avec référence source vérifiée peuvent être réutilisés après changement de nom ou couleur, sans changement d'ordre.</p>
+    </fieldset>
+    <p id="rack2-donor-status" role="status" aria-live="polite">Sélectionner un fichier pour vérifier la compatibilité.</p>
+    <div class="proposal-actions">
+      <button id="rack2-donor-apply" class="primary" type="button" disabled>Confirmer l'insertion sur une copie de travail</button>
+      <button id="rack2-donor-close" type="button">Fermer</button>
+    </div>
+    <p>Après insertion, utiliser « Exporter une copie .rack2 », puis valider cette copie dans LiveProfessor. Le fichier importé et le donneur ne sont jamais écrasés.</p>
+  </dialog>
+  <dialog id="rack2-variants-dialog" class="audio-dialog internal-tool" aria-labelledby="rack2-variants-title">
+    <h2 id="rack2-variants-title">Variantes natives présentes</h2>
+    <p id="rack2-variants-description" role="status"></p>
+    <ul id="rack2-variants-list" class="rack2-variants-list"></ul>
+    <details class="rack2-variant-link-panel">
+      <summary>Comparer avec une fiche de la bibliothèque (aperçu temporaire)</summary>
+      <p>Les miniatures de quelques identifiants AU déjà attestés sont proposées automatiquement
+        uniquement si une fiche illustrée unique et son fabricant correspondent exactement.
+        Pour les autres plugins, choisis volontairement une fiche. Une association manuelle
+        reste prioritaire. Aucun fichier, licence ou droit d’insertion n’est modifié.
+        Les choix manuels ne sont pas enregistrés.</p>
+      <label>Variante native<select id="rack2-variant-link-native"></select></label>
+      <label>Rechercher une fiche<input id="rack2-variant-link-search" type="search" autocomplete="off" placeholder="Au moins deux caractères"></label>
+      <label>Fiche dans la bibliothèque<select id="rack2-variant-link-product"></select></label>
+      <button id="rack2-variant-link-confirm" type="button" disabled>Associer cette illustration à la variante</button>
+      <label>Chaîne de destination (consultation)<select id="rack2-variant-link-chain"></select></label>
+      <p id="rack2-variant-link-status" role="status"></p>
+      <ul id="rack2-variant-link-results" class="rack2-variants-list"></ul>
+    </details>
+    <p>Inventaire consultatif : identifiants de plugins distincts, sans lien automatique à une fiche,
+      sans preuve de licence ou d'installation, et sans autorisation d'insertion .rack2.</p>
+    <button id="rack2-variants-close" type="button">Fermer</button>
   </dialog>
   <dialog id="plugin-variant-dialog" class="audio-dialog" aria-labelledby="plugin-variant-title">
     <form class="chain-settings-form">
@@ -257,8 +528,57 @@
         <button type="button" id="cancel-patch-edit">Annuler</button></div>
     </form>
   </dialog>
+  <dialog id="chain-batch-preview" class="audio-dialog" aria-labelledby="chain-batch-title">
+    <h2 id="chain-batch-title">Aperçu de l’ajout groupé</h2>
+    <p id="chain-batch-summary"></p>
+    <ol id="chain-batch-order"></ol>
+    <ul id="chain-batch-plugins" aria-label="Plugins à ajouter" hidden></ul>
+    <div id="chain-batch-routing" hidden>
+      <h3>Connexions internes</h3>
+      <ul id="chain-batch-internal"></ul>
+      <h3>Raccordements externes</h3>
+      <div class="session-chain-table-wrap">
+        <table class="session-chain-table">
+          <thead><tr><th scope="col">Interface</th><th scope="col">Raccordement</th></tr></thead>
+          <tbody id="chain-batch-external"></tbody>
+        </table>
+      </div>
+      <p id="chain-batch-routing-status" role="alert"></p>
+    </div>
+    <button id="chain-batch-apply" type="button">Ajouter</button>
+    <button id="chain-batch-back" type="button">Retour au tableau</button>
+    <button id="chain-batch-cancel" type="button" hidden>Annuler</button>
+  </dialog>
+
+  <dialog id="batch-label-review" class="audio-dialog" aria-labelledby="batch-label-title">
+    <h2 id="batch-label-title">Vérifier les labels inconnus</h2>
+    <form id="batch-label-form" class="chain-settings-form">
+      <div id="batch-label-rows"></div>
+      <button type="submit">Valider les choix</button>
+      <button id="batch-label-cancel" type="button">Retour au tableau</button>
+    </form>
+  </dialog>
+
+  <dialog id="chain-label-review" class="audio-dialog" aria-labelledby="chain-label-review-title">
+    <h2 id="chain-label-review-title">Label de chaîne inconnu</h2>
+    <p id="chain-label-unknown"></p>
+    <form method="dialog" class="chain-settings-form">
+      <label>Nom corrigé <input id="chain-label-correction" type="text"></label>
+      <button id="chain-label-correct" type="button">Corriger le nom</button>
+      <label>Famille et couleur <select id="chain-label-category"></select></label>
+      <button id="chain-label-associate" type="button">Associer à cette chaîne</button>
+      <button id="chain-label-ignore" type="button">Ignorer</button>
+      <button value="cancel">Annuler</button>
+    </form>
+  </dialog>
+
   <dialog id="color-rules-dialog" aria-labelledby="color-rules-title">
     <h2 id="color-rules-title">Correspondances de couleurs</h2>
+    <details>
+      <summary>Ordre des familles</summary>
+      <ol id="chain-family-order"></ol>
+      <button id="reset-chain-family-order" type="button">Rétablir l’ordre initial</button>
+    </details>
     <p>Associer un nom ou une abréviation à une sous-famille. Les couleurs des chaînes déjà créées restent inchangées.</p>
     <form id="color-rules-form" class="chain-settings-form">
       <label>Nom à reconnaître<input name="alias" maxlength="64" autocomplete="off" required placeholder="Ex. TOP SN"></label>
@@ -280,7 +600,7 @@
   </dialog>
   <input id="open-file" type="file" accept="application/json" hidden>
   <input id="open-rack2-file" type="file" accept=".rack2,application/octet-stream" hidden>
-  <dialog id="rack2-preview-dialog" aria-labelledby="rack2-preview-title">
+  <dialog id="rack2-preview-dialog" class="internal-tool" aria-labelledby="rack2-preview-title">
     <h2 id="rack2-preview-title">Projet LiveProfessor — lecture seule</h2>
     <p id="rack2-preview-name"></p>
     <p id="rack2-preview-summary"></p>
@@ -293,24 +613,24 @@
     <div id="rack2-preview-warnings" role="status"></div>
     <p class="rack2-preview-explanation">Prévisualisation uniquement : le projet ouvert dans L-Prep reste inchangé.
        Pour l’instant, vous pouvez créer une <strong>copie native .rack2</strong> en modifiant
-       les noms, les couleurs et l’ordre des chaînes ; les autres données restent intactes.
-       L’ouverture dans le constructeur permet d’éditer ces trois propriétés sans conversion destructive.</p>
+       les noms, couleurs, ordres et certains canaux IN/OUT existants ; les autres connexions restent intactes.
+       L’ouverture dans le constructeur permet ces éditions limitées sans conversion destructive.</p>
     <button id="open-rack2-workspace" type="button" class="primary">Ouvrir dans le constructeur (édition sécurisée)</button>
     <button id="edit-rack2-native" type="button">Ancien éditeur rapide</button>
     <button id="close-rack2-preview" type="button">Fermer</button>
   </dialog>
-  <dialog id="rack2-native-dialog" aria-labelledby="rack2-native-title">
+  <dialog id="rack2-native-dialog" class="internal-tool" aria-labelledby="rack2-native-title">
     <h2 id="rack2-native-title">Créer une copie LiveProfessor .rack2</h2>
     <p id="rack2-native-source"></p>
     <p>Vous pouvez modifier <strong>uniquement les noms, les couleurs et l'ordre des chaînes</strong>.
       Les plugins (AU/VST3), leurs réglages, les snapshots, les formats et le patch restent strictement conservés.</p>
     <div id="rack2-native-rows" role="group" aria-label="Édition des chaînes LiveProfessor"></div>
     <p class="rack2-native-warning"><strong>Protection du mix :</strong> aucun fichier existant ne peut être remplacé depuis cet éditeur.
-       « Enregistrer une copie » télécharge un nouveau .rack2 horodaté. Ouvrez-le dans LiveProfessor pour le valider.</p>
+       « Exporter une copie .rack2 » télécharge un nouveau fichier horodaté. Ouvrez-le dans LiveProfessor pour le valider.</p>
     <p id="rack2-native-error" role="alert"></p>
     <div class="rack2-native-actions">
       <button id="rack2-native-cancel" type="button">Annuler</button>
-      <button id="rack2-native-download" type="button">Enregistrer une copie .rack2</button>
+      <button id="rack2-native-download" type="button">Exporter une copie .rack2</button>
     </div>
   </dialog>
   <script type="module" src="app.mjs"></script>

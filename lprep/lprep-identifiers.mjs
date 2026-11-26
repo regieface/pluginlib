@@ -1,7 +1,7 @@
 const ID_PREFIXES = new Set([
   'project', 'session', 'machine', 'graph', 'instance', 'node', 'port', 'connection',
   'chain', 'compensation-group', 'assignment', 'reservation',
-  'transaction', 'revision', 'replacement', 'preset', 'draft-chain'
+  'transaction', 'revision', 'replacement', 'preset', 'draft-chain', 'interface'
 ]);
 
 export function createStableId(kind) {

@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { createSequentialIdFactory } from '../lprep/lprep-identifiers.mjs';
 import { validateProject } from '../lprep/lprep-project.mjs';
 import { LPrepConstructorService } from '../lprep/lprep-constructor-services.mjs';
-import { MemoryPresetStore, createChainPresetFromSession, createPresetInsertionTransaction,
+import { LocalChainPresetStore, MemoryPresetStore, createChainPresetFromSession, createPresetInsertionTransaction,
   preparePresetInsertion, validateChainPreset } from '../lprep/lprep-presets.mjs';
 import { assessPluginAvailability, resolveSharedReference } from '../lprep/lprep-shared-resources.mjs';
 import { MemoryRevisionStore, ProjectRevisionEngine } from '../lprep/lprep-persistence.mjs';
 import { createTemporaryReplacement, resolveEffectivePlugin } from '../lprep/lprep-replacements.mjs';
+import { LPrepUIController } from '../lprep/lprep-ui-controller.mjs';
 import { loadReferencePatchFixture } from './fixtures/lprep-patch-fixture.mjs';
 
 const clone = value => structuredClone(value);
@@ -182,4 +183,86 @@ test('le parcours intégré sauvegarde, recharge, remplace et duplique sans éta
   assert.equal(duplicateTx.project.sessions.length, 3);
   assert.equal(JSON.stringify(preset).includes('opaqueStateRefs'), false);
   assert.deepEqual(errors(validateProject(duplicateTx.project)), []);
+});
+
+function browserStorage() {
+  const data = new Map();
+  return {
+    get length() { return data.size; },
+    key: index => [...data.keys()][index] ?? null,
+    getItem: key => data.get(key) ?? null,
+    setItem: (key, value) => data.set(key, String(value))
+  };
+}
+
+test('un preset persiste après rechargement et ajoute uniquement un sous-graphe indépendant', async () => {
+  const { project } = await drumPreset();
+  const source = project.sessions[0].chains.find(chain => chain.chainId === 'chain:drum');
+  source.color = '#654321';
+  const storage = browserStorage();
+  const controller = new LPrepUIController({ presetStore: new LocalChainPresetStore(storage) });
+  assert.equal(controller.openProject(project).status, 'opened');
+  const saved = controller.saveActiveChainAsPreset(source.chainId);
+  assert.equal(saved.status, 'created');
+  const { preset } = saved;
+
+  const reloaded = new LPrepUIController({ presetStore: new LocalChainPresetStore(storage),
+    idFactory: createSequentialIdFactory('reloaded') });
+  assert.deepEqual(reloaded.presets.list(), [preset]);
+  assert.equal(reloaded.openProject(project).status, 'opened');
+  const before = clone(reloaded.activeSession);
+  for (let count = 0; count < 2; count++) {
+    assert.equal(reloaded.insertPreset(preset.presetId, preset.revision).status, 'committed');
+  }
+  const target = reloaded.activeSession;
+  for (const key of ['chains', 'pluginInstances', 'chainOrder']) {
+    assert.deepEqual(target[key].slice(0, before[key].length), before[key]);
+  }
+  for (const key of ['nodes', 'ports', 'connections']) {
+    assert.deepEqual(target.audioGraph[key].slice(0, before.audioGraph[key].length), before.audioGraph[key]);
+  }
+  assert.deepEqual(target.patchAssignments, before.patchAssignments);
+  const added = target.chains.slice(before.chains.length);
+  const sourcePlugins = source.pluginOrder.map(id => before.pluginInstances.find(instance => instance.instanceId === id));
+  for (const chain of added) {
+    for (const key of ['name', 'color', 'inputFormat', 'outputFormat']) assert.equal(chain[key], source[key]);
+    const plugins = chain.pluginOrder.map(id => target.pluginInstances.find(instance => instance.instanceId === id));
+    assert.deepEqual(plugins.map(instance => instance.variantRef), sourcePlugins.map(instance => instance.variantRef));
+    assert.ok(plugins.every(instance => instance.opaqueStateRefs.length === 0));
+    const internalRoutes = (session, item) => item.mainPath.connectionRefs.map(id => {
+      const { channelMap, gain, polarity, enabledState } = session.audioGraph.connections.find(edge => edge.connectionId === id);
+      return { channelMap, gain, polarity, enabledState };
+    });
+    assert.deepEqual(internalRoutes(target, chain), internalRoutes(before, source));
+    assert.ok(chain.interfaces.length && chain.interfaces.every(face => face.resolutionStatus === 'unresolved'));
+  }
+  assert.equal(new Set(added.flatMap(chain => chain.pluginOrder)).size, 4);
+});
+
+test('le stockage refuse de remplacer une révision, ignore les données corrompues et remonte les erreurs d’écriture', async () => {
+  const { project, preset } = await drumPreset();
+  const storage = browserStorage();
+  const store = new LocalChainPresetStore(storage);
+  assert.equal(store.save(preset).status, 'saved');
+  assert.equal(store.save({ ...preset, name: 'Réécrit' }).status, 'conflict');
+  const invalid = clone(preset);
+  invalid.revision++;
+  invalid.structure.instances[0].opaqueStateRefs = ['state:au'];
+  assert.equal(store.save(invalid).status, 'invalid');
+  delete invalid.structure.instances[0].opaqueStateRefs;
+  invalid.structure.interfaces[0].resolutionStatus = 'resolved';
+  assert.equal(store.save(invalid).status, 'invalid');
+  assert.deepEqual(store.load(preset.presetId, preset.revision), preset);
+
+  storage.setItem(storage.key(0), '{');
+  assert.deepEqual(store.list(), []);
+  const controller = new LPrepUIController({ presetStore: store });
+  assert.equal(controller.openProject(project).status, 'opened');
+  const before = clone(controller.activeSession);
+  assert.equal(controller.insertPreset(preset.presetId, preset.revision).status, 'invalid');
+  storage.setItem = () => { throw new Error('Quota dépassé'); };
+  const failed = controller.saveActiveChainAsPreset('chain:drum');
+  assert.equal(failed.status, 'error');
+  assert.equal(failed.diagnostics[0].code, 'preset.storage');
+  assert.deepEqual(controller.activeSession, before);
 });

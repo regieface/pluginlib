@@ -1,3 +1,4 @@
+import { DEFAULT_FAMILY_ORDER } from '../lprep/lprep-chain-colors.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDefaultEnvironmentProfile } from '../lprep/lprep-environment.mjs';
@@ -33,6 +34,27 @@ test('une session vide est créée atomiquement et Undo la retire', () => {
   assert.equal(result.status, 'committed'); assert.equal(result.allocation.status, 'complete');
   assert.equal(controller.activeSession.chains.length, 0);
   assert.equal(controller.undo().status, 'undone'); assert.deepEqual(controller.project, before);
+});
+
+test('l’ordre manuel du tableau de création prime sur les familles et guide le Patch', () => {
+  const { controller, profile } = setup('manual-order');
+  const draft = draftFor(controller, profile, { insert: 2 });
+  for (const [index, name] of ['BASS', 'KICK'].entries()) {
+    Object.assign(draft.chains[index], { name, inputFormat: 'mono', outputFormat: 'mono' });
+  }
+  const options = { profiles: [profile], familyOrder: DEFAULT_FAMILY_ORDER };
+  const sorted = controller.createSessionFromDraft(draft, options);
+  assert.equal(sorted.status, 'committed');
+  assert.deepEqual(controller.activeSession.chainOrder, [...sorted.createdChainIds].reverse());
+
+  const manual = controller.createSessionFromDraft({ ...draft, manualChainOrder: true }, options);
+  assert.equal(manual.status, 'committed');
+  assert.deepEqual(controller.activeSession.chainOrder, manual.createdChainIds);
+  assert.deepEqual(
+    controller.activeSession.patchAssignments.filter(value => value.direction === 'input')
+      .map(value => value.chainId),
+    manual.createdChainIds
+  );
 });
 
 test('types, formats, couleurs, ordre et groupes DLY du tableau sont conservés', () => {
@@ -142,4 +164,64 @@ test('la session complète résiste à la sauvegarde et à la réouverture', asy
   const reopened = new LPrepUIController({ revisionStore: store, idFactory: createSequentialIdFactory('s2-reopen') });
   await reopened.openRevision(record.revisionId);
   assert.deepEqual(reopened.project, expected);
+});
+
+
+test('lot mixte : un preset suivi de chaînes vides conserve couleurs, formats et ordre familial', () => {
+  const { controller, profile } = setup('families');
+  controller.createChain({ name:'Source preset' });
+  const saved = controller.saveActiveChainAsPreset(controller.activeSession.chainOrder[0]).preset;
+  const draft = draftFor(controller, profile, { insert:3, fx:1 });
+  Object.assign(draft.chains[0], { name:'BASS', presetRef:{presetId:saved.presetId, revision:saved.revision} });
+  Object.assign(draft.chains[1], { name:'OH', color:'#123456', inputFormat:'mono' });
+  Object.assign(draft.chains[2], { name:'PERCUS' });
+  Object.assign(draft.chains[3], { name:'Nom libre', associatedCategory:'lead', color:'#ffffff' });
+  const before = clone(controller.project);
+  const options = { profiles:[profile], familyOrder:DEFAULT_FAMILY_ORDER };
+  assert.equal(controller.createSessionFromDraft(draft,options).status,'committed');
+  const session = controller.activeSession;
+  const ordered = session.chainOrder.map(id=>session.chains.find(chain=>chain.chainId===id));
+  assert.deepEqual(ordered.map(chain=>chain.name),['OH','PERCUS','BASS','Nom libre']);
+  assert.deepEqual([ordered[0].inputFormat,ordered[0].outputFormat,ordered[0].color],['mono','stereo','#123456']);
+  assert.equal(ordered[3].metadata.associatedCategory,'lead');
+  assert.ok(session.patchAssignments.length);
+  assert.equal(controller.undo().status,'undone');
+  assert.deepEqual(controller.project,before);
+  draft.chains[0].inputFormat = 'mono';
+  assert.equal(controller.createSessionFromDraft(draft,options).status,'invalid');
+  assert.deepEqual(controller.project,before);
+});
+
+test('ajout groupé JSON : aperçu, conservation du patch, refus atomique et contrôle de révision', () => {
+  const {controller, profile} = setup('append');
+  const initial = draftFor(controller,profile,{insert:2});
+  initial.chains[0].name = 'OH'; initial.chains[1].name = 'BASS';
+  assert.equal(controller.createSessionFromDraft(initial,{profiles:[profile]}).status,'committed');
+  const [first, second] = controller.activeSession.chainOrder;
+  assert.equal(controller.appendCatalogPlugin(first,{id:'test',name:'Effet',vendor:'Test'},null).status,'committed');
+  const before = clone(controller.activeSession);
+  const draft = draftFor(controller,profile,{insert:2});
+  draft.chains[0].name = 'KICK'; draft.chains[1].name = 'LEAD';
+  draft.chains[0].color = '#123456'; draft.chains[0].inputFormat = 'mono';
+  const options = {profiles:[profile],familyOrder:DEFAULT_FAMILY_ORDER};
+  const plan = controller.previewChainAddition(draft,options);
+  assert.equal(plan.status,'prepared');
+  assert.deepEqual(plan.rows.map(row=>row.name),['OH','KICK','BASS','LEAD']);
+  assert.deepEqual(controller.activeSession,before);
+  const conflicting = clone(draft);
+  conflicting.chains[1].name = 'BASS DI';
+  const blocked = controller.previewChainAddition(conflicting,{...options,familyOrder:[...DEFAULT_FAMILY_ORDER].reverse()});
+  assert.equal(blocked.status,'invalid');
+  assert.deepEqual(controller.activeSession,before);
+  assert.equal(controller.commit(plan.transaction).status,'committed');
+  const after = controller.activeSession;
+  assert.deepEqual(after.chainOrder.filter(id=>[first,second].includes(id)),[first,second]);
+  assert.deepEqual(after.chains.slice(0,2),before.chains);
+  for (const field of ['pluginInstances','patchAssignments'])
+    assert.deepEqual(after[field],before[field]);
+  assert.deepEqual(after.audioGraph.connections,before.audioGraph.connections);
+  assert.equal(after.chains.find(chain=>chain.name==='KICK').color,'#123456');
+  assert.equal(controller.commit(plan.transaction).status,'conflict');
+  assert.equal(controller.undo().status,'undone');
+  assert.deepEqual(controller.activeSession,before);
 });

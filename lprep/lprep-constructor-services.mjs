@@ -93,10 +93,18 @@ export class LPrepConstructorService {
   prepareChainSettings(sessionId, chainId, changes, idFactory = createStableId) {
     return this.prepareChainEdit(sessionId, chainId, (session, chain) => {
       const { name, role, color, audioFormat, allocationEligibility } = changes;
-      if (name !== undefined) chain.name = name.trim();
+      if (name !== undefined && name.trim() !== chain.name) {
+        chain.name = name.trim();
+        if (chain.metadata) delete chain.metadata.associatedCategory;
+      }
+      if (changes.associatedCategory) (chain.metadata ??= {}).associatedCategory = changes.associatedCategory;
       if (role !== undefined) chain.role = role;
       if (changes.sidechainCount !== undefined) setChainSidechainCount(session, chain, changes.sidechainCount, idFactory);
-      if (color !== undefined) chain.color = color;
+      if (color !== undefined) {
+        chain.color = color;
+        if (changes.automaticColor === true) (chain.metadata ??= {}).automaticColor = true;
+        else if (chain.metadata) delete chain.metadata.automaticColor;
+      }
       if (allocationEligibility !== undefined) {
         if (typeof allocationEligibility !== 'boolean') throw new Error('Éligibilité au Patch rapide invalide.');
         chain.allocationEligibility = allocationEligibility;
@@ -174,6 +182,39 @@ export class LPrepConstructorService {
   }
   prepareRemoveChain(sessionId, chainId) {
     return this.prepareChainEdit(sessionId, chainId, removeChain);
+  }
+  // Une seule transaction (un seul Undo) : toute erreur sur une chaîne annule le lot.
+  prepareBatchChainSettings(sessionId, chainIds, changes, idFactory = createStableId) {
+    if (!changes || !Object.keys(changes).length ||
+        Object.keys(changes).some(key => !['color', 'dlNumber'].includes(key)))
+      throw new Error('Seuls couleur et groupe DL sont disponibles en multisélection.');
+    return this.prepareGraphChange(project => {
+      const session = project.sessions.find(value => value.sessionId === sessionId);
+      if (!session || !Array.isArray(chainIds) || !chainIds.length ||
+          new Set(chainIds).size !== chainIds.length ||
+          chainIds.some(id => !session.chains.some(chain => chain.chainId === id)))
+        throw new Error('Sélection de chaînes invalide.');
+      for (const chainId of chainIds) {
+        // Réutilise les validations de la modification individuelle.
+        project = this.prepareChainSettings(sessionId, chainId, changes, idFactory).apply(project);
+      }
+      return project;
+    });
+  }
+  prepareBatchCatalogInsertion(sessionId, chainIds, plugin, { variantRef = null, idFactory = createStableId } = {}) {
+    return this.prepareGraphChange(project => {
+      const session = project.sessions.find(value => value.sessionId === sessionId);
+      if (!session || !Array.isArray(chainIds) || !chainIds.length ||
+          new Set(chainIds).size !== chainIds.length ||
+          chainIds.some(id => !session.chains.some(chain => chain.chainId === id)))
+        throw new Error('Sélection de chaînes invalide.');
+      for (const chainId of chainIds) {
+        // Insertion à la fin ; si l'une échoue, ProjectTransaction ne commet rien.
+        project = this.prepareCatalogInsertion(sessionId, chainId, plugin, null,
+          { variantRef, idFactory }).apply(project);
+      }
+      return project;
+    });
   }
   prepareCatalogAppend(sessionId, chainId, plugin, options = {}) {
     return this.prepareCatalogInsertion(sessionId, chainId, plugin, null, options);

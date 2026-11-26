@@ -1,5 +1,5 @@
 import { createStableId } from './lprep-identifiers.mjs';
-import { assertRevisionParent, RevisionEngine } from './lprep-revision-engine.mjs';
+import { assertRevisionParent, assertRevisionWritable, RevisionEngine } from './lprep-revision-engine.mjs';
 
 async function sha256(text) {
   const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
@@ -64,25 +64,29 @@ export class IndexedDBRevisionStore {
     return value;
   }
 
-  begin(record) {
+  begin(record, { canSave } = {}) {
     return this.transact(['complete', 'pending'], 'readwrite', async transaction => {
       const complete = transaction.objectStore('complete');
       if (await requestResult(complete.getKey(record.revisionId)) !== undefined) {
         throw new Error('Identifiant de révision déjà utilisé.');
       }
+      if (canSave) assertRevisionParent(await requestResult(complete.getAll()), record.projectId, record.parentRevisionId);
+      assertRevisionWritable(canSave);
       await requestResult(transaction.objectStore('pending').add(record));
     });
   }
 
-  commit(revisionId, { projectId, expectedParentRevisionId } = {}) {
+  commit(revisionId, { projectId, expectedParentRevisionId, canSave } = {}) {
     return this.transact(['complete', 'pending'], 'readwrite', async transaction => {
       const complete = transaction.objectStore('complete');
       const pending = transaction.objectStore('pending');
       const record = await requestResult(pending.get(revisionId));
       if (!record) throw new Error('Révision en attente introuvable.');
       assertRevisionParent(await requestResult(complete.getAll()), projectId, expectedParentRevisionId);
+      assertRevisionWritable(canSave);
       await requestResult(complete.add(record));
       await requestResult(pending.delete(revisionId));
+      assertRevisionWritable(canSave);
     });
   }
 

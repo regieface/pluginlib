@@ -10,6 +10,11 @@ export function isCollectionStorageKey(key) {
   return key === null || Object.values(storageKeys).includes(key);
 }
 
+// Capture stricte destinée à l'audit et aux prototypes hors stockage actif.
+export function snapshotCollectionStorage(storage) {
+  return Object.fromEntries(Object.values(storageKeys).map(key => [key, storage.getItem(key)]));
+}
+
 export function readCollectionStorage(storage) {
   function read(field, fallback) {
     try { return JSON.parse(storage?.getItem(storageKeys[field])) ?? fallback; }

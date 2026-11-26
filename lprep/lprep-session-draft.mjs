@@ -18,13 +18,14 @@ export function createSessionDraft({ idFactory, machineId = null, environmentPro
     counts: { insert: 0, fx: 0, monitoring: 0 }, chains: [], extensions: {} };
 }
 
-export function planSessionChainCount(draft, role, count, idFactory) {
+export function planSessionChainCount(draft, role, count, idFactory, { manualColorIds = new Set() } = {}) {
   if (!SESSION_CHAIN_ROLES.includes(role) || !Number.isSafeInteger(count) || count < 0) {
     throw new TypeError('Compteur de chaînes invalide.');
   }
   const current = draft.chains.filter(chain => chain.role === role);
   const removed = count < current.length ? current.slice(count) : [];
-  const changed = removed.filter(chain => chain.name.trim() || chain.presetRef ||
+  const changed = removed.filter(chain => chain.name.trim() || chain.presetRef || chain.associatedCategory ||
+    manualColorIds.has(chain.draftChainId) ||
     chain.inputFormat !== 'stereo' || chain.outputFormat !== 'stereo' ||
     chain.color !== DEFAULT_COLORS[role] || chain.dlNumber !== (role === 'insert' ? 1 : null));
   return { role, count, removed: clone(removed), confirmationRequired: changed.length > 0,
@@ -32,12 +33,17 @@ export function planSessionChainCount(draft, role, count, idFactory) {
 }
 
 export function applySessionChainCount(draft, plan) {
-  const result = clone(draft), roleChains = result.chains.filter(chain => chain.role === plan.role);
-  while (roleChains.length < plan.count) roleChains.push(newChain(plan.role, plan.idFactory));
-  roleChains.length = plan.count;
+  const result = clone(draft);
+  const removed = new Set(plan.removed.map(chain => chain.draftChainId));
+  result.chains = result.chains.filter(chain => !removed.has(chain.draftChainId));
+  const count = result.chains.filter(chain => chain.role === plan.role).length;
+  const newRows = Array.from({length:Math.max(0, plan.count - count)}, () => newChain(plan.role, plan.idFactory));
+  const lastSame = result.chains.findLastIndex(chain => chain.role === plan.role);
+  const later = result.chains.findIndex(chain => SESSION_CHAIN_ROLES.indexOf(chain.role) >
+    SESSION_CHAIN_ROLES.indexOf(plan.role));
+  const insertAt = lastSame >= 0 ? lastSame + 1 : later >= 0 ? later : result.chains.length;
+  result.chains.splice(insertAt, 0, ...newRows);
   result.counts[plan.role] = plan.count;
-  result.chains = SESSION_CHAIN_ROLES.flatMap(role => role === plan.role ? roleChains :
-    result.chains.filter(chain => chain.role === role));
   return result;
 }
 

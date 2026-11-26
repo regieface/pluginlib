@@ -244,3 +244,56 @@ test('S2 patch : versions, canaux, destinations inconnues et reroutages ambigus 
   assert.throws(() => rewriteRack2PatchDestinations(fixture({ version: '2027.1.0' }), [change]), /version/);
   assert.deepEqual(original, intact);
 });
+
+
+test('RACK2-PATCH-01 : workspace reroute et restaure les octets', () => {
+  const original = fixture();
+  const ws = new Rack2Workspace(original, 'LIVE.rack2');
+  const before = ws.connections[0];
+
+  ws.rerouteDestination(0, ids[1], 2);
+  assert.equal(ws.dirty, true);
+
+  const exported = readRack2Project(ws.toRack2Copy());
+  assert.equal(exported.connections[0].toId, ids[1]);
+  assert.equal(exported.connections[0].toChannel, 2);
+
+  ws.rerouteDestination(0, before.toId, before.toChannel);
+  assert.equal(ws.dirty, false);
+  assert.deepEqual(ws.toRack2Copy(), original);
+});
+
+test('RACK2-PATCH-01 : workspace refuse une destination invalide', () => {
+  const ws = new Rack2Workspace(fixture(), 'LIVE.rack2');
+  const before = ws.connections;
+
+  assert.throws(() => ws.rerouteDestination(0, ids[1], 3), /limites/);
+  assert.throws(() => ws.rerouteDestination(9, ids[1], 1), /introuvable/);
+
+  assert.deepEqual(ws.connections, before);
+  assert.equal(ws.dirty, false);
+});
+
+test('RACK2-PATCH-01 : workspace combine métadonnées, routing et reset', () => {
+  const original = fixture();
+  const ws = new Rack2Workspace(original, 'LIVE.rack2');
+
+  ws.rename(ids[0], 'Grosse caisse');
+  ws.move(ids[1], -1);
+  ws.rerouteDestination(1, '0200000000000000', 2);
+
+  const exported = readRack2Project(ws.toRack2Copy());
+  assert.deepEqual(
+    exported.chains.map(chain => chain.name),
+    ['OH', 'Grosse caisse']
+  );
+  assert.equal(exported.connections[1].toChannel, 2);
+  assert.deepEqual(
+    exported.chains[1].plugins,
+    readRack2Project(original).chains[0].plugins
+  );
+
+  ws.reset();
+  assert.equal(ws.dirty, false);
+  assert.deepEqual(ws.toRack2Copy(), original);
+});

@@ -80,6 +80,21 @@ button:disabled { cursor: default; opacity: .55; }
 .save-icon[data-state="saved"] { background: #dbf2e3; color: #185c32; }
 .save-icon[data-state="pending"] { background: #e0edff; color: #245398; }
 .save-icon[data-state="error"] { background: #ffe3e0; color: #8d2820; }
+#welcome-view { max-width: 560px; margin: clamp(30px, 8vh, 96px) auto; padding-inline: 20px; }
+body:not([data-workspace-mode="native"]) #rack2-workspace-download,
+body:not([data-workspace-mode="native"]) #rack2-export-status,
+body[data-workspace-mode="native"] #save-project,
+body[data-workspace-mode="native"] #json-project-menu,
+body[data-workspace-mode="home"] #save-project,
+body[data-workspace-mode="home"] #session-menu,
+body[data-workspace-mode="home"] .toolbar-scroll,
+body[data-workspace-mode="home"] #project-name,
+body:not([data-workspace-mode="home"]) .compatibility-label { display: none; }
+#rack2-export-status { color: var(--muted); font-size: 11px; }
+#rack2-departure-dialog { max-width: min(520px, calc(100vw - 24px)); }
+#rack2-departure-status { overflow-wrap: anywhere; }
+#rack2-departure-dialog .dialog-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+#project-save-status { color: var(--muted); font-size: 11px; }
 #session-list { width: 100%; }
 .project-menu { position: relative; }
 .project-actions {
@@ -635,6 +650,66 @@ body:has(#builder-view.active) .workspace {
 .audio-dialog { width: min(320px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
 .audio-dialog::backdrop { background: #13243b99; }
 .audio-dialog p { color: var(--muted); }
+
+/* UI-43 : dialogues natifs de consultation / insertion, largeur exploitable.
+ * La largeur historique de .audio-dialog (320px) tronquait les contrôles AU
+ * visibles pendant la recette. N'affecte pas le moteur de .rack2 ni ses droits. */
+#rack2-donor-dialog, #rack2-variants-dialog {
+  box-sizing: border-box;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 32px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#rack2-donor-dialog { width: min(720px, calc(100vw - 32px)); }
+#rack2-variants-dialog { width: min(620px, calc(100vw - 32px)); }
+#rack2-donor-dialog :is(fieldset, details, label, .proposal-actions),
+#rack2-variants-dialog :is(fieldset, details, label, .proposal-actions) {
+  min-width: 0;
+  max-width: 100%;
+}
+#rack2-donor-dialog fieldset, #rack2-variants-dialog fieldset {
+  min-inline-size: 0;
+}
+#rack2-donor-dialog :is(input[type="file"], input[type="search"], select),
+#rack2-variants-dialog :is(input[type="search"], select) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+#rack2-donor-dialog > label,
+#rack2-donor-dialog fieldset label:has(> select),
+#rack2-donor-dialog fieldset label:has(> input[type="search"]) {
+  display: grid;
+  gap: 4px;
+}
+#rack2-donor-dialog :is(h2, p, legend, summary, label),
+#rack2-variants-dialog :is(h2, p, legend, summary, label) {
+  overflow-wrap: anywhere;
+}
+#rack2-donor-dialog .proposal-actions,
+#rack2-variants-dialog .proposal-actions {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+#rack2-donor-dialog .proposal-actions > :is(button, label),
+#rack2-variants-dialog .proposal-actions > :is(button, label) {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 540px) {
+  #rack2-donor-dialog, #rack2-variants-dialog {
+    width: calc(100vw - 20px);
+    max-width: calc(100vw - 20px);
+    max-height: calc(100dvh - 20px);
+  }
+  #rack2-donor-dialog .proposal-actions > button,
+  #rack2-variants-dialog .proposal-actions > button { flex: 1 1 180px; }
+}
 #machine-rates { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 
 #create-session-dialog { width: min(980px, calc(100vw - 32px)); height: min(720px, calc(100dvh - 32px));
@@ -663,6 +738,14 @@ body:has(#builder-view.active) .workspace {
 .session-chain-table input[type="color"] { height: 30px; padding: 2px; }
 .session-chain-table .invalid { border-color: #b53f3c; background: #fff1f0; }
 .session-chain-table .row-error, .field-errors { color: #8d2820; font-size: 11px; }
+#chain-batch-preview:has(#chain-batch-routing:not([hidden])) { width: min(680px, calc(100vw - 24px)); }
+#chain-batch-routing .session-chain-table-wrap { max-height: 38vh; padding: 0; }
+#chain-batch-routing .session-chain-table th { width: 45%; overflow-wrap: anywhere; }
+#chain-batch-routing .session-chain-table tbody th { position: static; font-weight: 500; }
+#chain-batch-routing .session-chain-table thead th { top: 0; }
+#chain-batch-routing label { display: block; margin-top: 4px; }
+#chain-batch-routing-status { color: #8d2820; }
+#chain-batch-routing-status:empty { display: none; }
 #session-draft-empty { color: var(--muted); text-align: center; }
 .session-draft-footer { border-top: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 @media (max-width: 760px) {
@@ -782,12 +865,21 @@ body:has(#builder-view.active) .workspace {
 
 
 /* L-Prep : palette de couleur dans la création de session */
-.session-chain-table th:nth-child(6) { width: 182px; }
-.session-chain-table .session-draft-palette { gap: 3px; }
+.session-chain-table th:nth-child(6) { width: 138px; }
+.session-chain-table .session-draft-palette {
+  flex-wrap: nowrap;
+  gap: 3px;
+  max-width: 128px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 3px 2px 5px;
+  scrollbar-width: thin;
+}
 .session-draft-palette .chain-color-swatch,
 .session-draft-palette .chain-color-custom {
-  width: 19px;
-  height: 19px;
+  flex: 0 0 17px;
+  width: 17px;
+  height: 17px;
   padding: 0;
   font-size: 11px;
 }
@@ -953,11 +1045,10 @@ body:has(#builder-view.active) .workspace {
 
 /* .rack2 utilise le constructeur ET les panneaux déjà existants. Pas de seconde grille. */
 .editor.rack2-workspace-active #builder-content { display: contents !important; }
-.editor.rack2-workspace-active #patch-view { display: none !important; }
 .editor.rack2-workspace-active #add-chain-menu,
 .editor.rack2-workspace-active #preset-list { display: none !important; }
-.editor.rack2-workspace-active .library { opacity: .55; }
-.editor.rack2-workspace-active .chain-patch { cursor: default; }
+.editor.rack2-workspace-active .library { opacity: 1; }
+.editor.rack2-workspace-active .chain-patch { cursor: pointer; }
 .editor.rack2-workspace-active .chain-row { cursor: pointer; }
 .rack2-workspace.rack2-integrated {
   display: grid; gap: 7px; padding: 6px 8px;
@@ -975,3 +1066,169 @@ body:has(#builder-view.active) .workspace {
 .rack2-native-plugin-tile .plugin-art { white-space: pre-line; font-weight: 600; }
 .rack2-native-plugin-tile .plugin-art span { white-space: pre-line; }
 .rack2-native-plugin-tile { cursor: default; }
+
+/* Native .rack2 routing: compact LP-style clickable channel bank. */
+#patch-edit-dialog:has(.rack2-native-channel-picker) { width: min(600px, calc(100vw - 36px)); }
+.rack2-native-channel-picker {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  max-height: 50vh;
+  overflow-y: auto;
+  padding: 4px 2px;
+}
+.rack2-native-channel-choice {
+  min-width: 0;
+  padding: 8px 3px;
+  border: 1px solid var(--border, #bcc8d7);
+  border-radius: 5px;
+  background: var(--panel, #f3f6f9);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.rack2-native-channel-choice[aria-pressed="true"] {
+  background: #1959b5;
+  color: white;
+  border-color: #1959b5;
+}
+.rack2-native-channel-choice:focus-visible { outline: 2px solid #e38b22; outline-offset: 2px; }
+.rack2-native-channel-choice:disabled { opacity: .45; cursor: not-allowed; }
+
+/* PATCH-05C: Native .rack2 I/O summaries must not collide across columns. */
+.editor.rack2-workspace-active .chain-patch {
+  min-width: 0;
+  overflow-x: hidden;
+}
+.editor.rack2-workspace-active .chain-patch .patch-indicator-sides {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.editor.rack2-workspace-active .chain-patch .patch-indicator-sides > span {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+.editor.rack2-workspace-active .chain-patch .patch-indicator-route {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+}
+.editor.rack2-workspace-active .chain-patch .patch-indicator-route > span {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.editor.rack2-workspace-active .chain-patch .patch-indicator-sc {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* PATCH-06: known chain ports appear in the same native Patch selector. */
+.rack2-native-channel-picker .rack2-native-channel-heading {
+  grid-column: 1 / -1;
+  padding: 5px 2px 2px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text, inherit);
+}
+/* UX-09: chain names are readable on two lines instead of being truncated. */
+.rack2-native-channel-picker .rack2-native-chain-choice {
+  grid-column: span 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  min-height: 47px;
+  min-width: 0;
+  padding: 6px 9px;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  line-height: 1.3;
+}
+.rack2-native-peer-name { display: block; width: 100%; font-weight: 650; }
+.rack2-native-peer-port { display: block; font-size: 10px; opacity: .8; }
+/* Pale highlight means used on another chain; it never blocks reassignment. */
+.rack2-native-channel-choice.rack2-native-choice-used[aria-pressed="false"] {
+  border-color: #94b5de;
+  background: #eaf2fd;
+  box-shadow: inset 3px 0 #93b3d9;
+}
+.rack2-native-channel-choice[aria-pressed="true"] {
+  background: #1959b5;
+  color: white;
+  border-color: #1959b5;
+}
+
+/* MULTI-01: sélection multiple, vues horizontale et verticale. */
+.chain-row.selected .chain-label button[aria-pressed="true"] { outline-offset: -2px; }
+.chain-row .chain-patch:disabled { opacity: .42; cursor: not-allowed; }
+.chain-multi-settings { display: grid; gap: 9px; padding: 6px 3px; }
+.chain-multi-settings > h3 { margin: 0; font-size: 13px; }
+.chain-multi-settings .chain-multi-help,
+.chain-multi-settings .chain-multi-state,
+.chain-multi-settings > small { margin: 0; font-size: 11px; color: var(--muted); }
+.chain-multi-settings .chain-multi-unavailable { font-size: 11px; opacity: .65; padding: 7px;
+  border: 1px dashed var(--line); border-radius: 5px; }
+.chain-multi-settings .chain-color-options { display: flex; flex-wrap: wrap; gap: 4px; }
+.chain-multi-settings .chain-multi-dl { width: 100%; min-width: 0; }
+
+/* PATCH-10O : inventaire consultatif natif, sans contrôle d'insertion. */
+.rack2-variants-list { list-style: none; padding: 0; margin: .75rem 0; display: grid; gap: .4rem; max-height: 45vh; overflow: auto; }
+.rack2-variants-list li { display: grid; gap: .15rem; padding: .55rem .75rem; border: 1px solid var(--border, #5555); border-radius: .4rem; }
+.rack2-variants-list small { opacity: .78; }
+
+/* PATCH-10P : rapprochement consultatif, sans contrôle d'insertion. */
+.rack2-variant-link-panel { border: 1px solid var(--border, #5555); border-radius: .5rem; padding: .65rem; margin: .7rem 0; }
+.rack2-variant-link-panel summary { cursor: pointer; font-weight: 600; }
+.rack2-variant-link-panel label { display: grid; gap: .25rem; margin: .65rem 0; }
+.rack2-variant-link-panel select, .rack2-variant-link-panel input { width: 100%; max-width: 100%; min-width: 0; }
+.rack2-variant-link-panel p { font-size: .87rem; }
+
+/* LOT-BIB-01 : inventaire local consultatif des installations */
+.local-installations-dialog { width: min(670px, calc(100vw - 24px)); }
+.local-installations-dialog .local-installations-filters { display: grid; grid-template-columns: minmax(0,2fr) minmax(0,1fr); gap: .75rem; }
+.local-installations-dialog .local-installations-filters label { display: grid; gap: .3rem; min-width: 0; }
+.local-installations-dialog .local-installations-filters :is(input,select) { width: 100%; min-width: 0; }
+.local-installations-dialog #local-installations-results { max-height: 44vh; }
+.local-installations-dialog #local-installations-results li { overflow-wrap: anywhere; }
+@media (max-width: 460px) { .local-installations-dialog .local-installations-filters { grid-template-columns: 1fr; } }
+
+/* LOT-BIB-02 — associations manuelles, aucune hiérarchie de catalogue supplémentaire. */
+.local-installations-dialog #local-installations-results li button { margin-block: .35rem; font-size: .85em; }
+.local-installations-link-panel { border: 1px solid var(--border-color, #666); border-radius: 8px; padding: .8rem; margin-block: .65rem; display: grid; gap: .5rem; }
+.local-installations-link-panel[hidden] { display: none; }
+.local-installations-link-panel label { display: grid; gap: .2rem; min-width: 0; }
+.local-installations-link-panel :is(input,select) { min-width: 0; width: 100%; }
+.local-installations-link-panel .proposal-actions { display: flex; flex-wrap: wrap; gap: .45rem; }
+.catalog-installation { color: var(--text-muted, #8b939c); font-size: .75rem; }
+
+/* LOT-BIB-03 — bibliothèque personnelle : deux filtres sans second catalogue. */
+.library-filters-status { display:grid; gap:3px; margin:6px 0; font-size:11px; }
+.library-filters-status label { display:flex; align-items:center; gap:6px; cursor:pointer; }
+.library-filters-status input { margin:0; }
+.catalog-entry.local-observation { cursor:help; opacity:.9; }
+.local-observation-art { display:grid; place-items:center; background:var(--surface-secondary,#eef1f5); color:var(--muted,#607080); font-weight:700; }
+.personal-library-summary { display:block; color:var(--muted,#697584); font-size:10px; line-height:1.25; }
+
+/* INSERT-03 — aide visible uniquement avec une session native. */
+#native-library-help { display:none; }
+.rack2-workspace-active #native-library-help { display:block; margin-bottom: 6px; }
+
+/* Outils conservés pour les tests internes, hors interface L-Prep V1. */
+.internal-tool { display: none; }

@@ -59,11 +59,11 @@ export function normalizeChainLabel(value) {
 }
 
 // L'abréviation doit être un mot complet. OH1 / FX3 sont admis ; "CHOEUR" ne contient pas "OH".
-function containsAlias(label, value) {
+function aliasPosition(label, value) {
   const alias = normalizeChainLabel(value);
-  if (!label || !alias) return false;
+  if (!label || !alias) return -1;
   const parts = alias.split(' ').map(part => `${part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:[0-9]+)?`);
-  return new RegExp(`(?:^| )${parts.join(' ')}(?=$| )`).test(label);
+  return new RegExp(`(?:^| )${parts.join(' ')}(?=$| )`).exec(label)?.index ?? -1;
 }
 
 const builtins = [
@@ -115,21 +115,74 @@ export function categoryForColor(color) {
   return COLOR_CATEGORIES.find(entry => entry.color.toLowerCase() === String(color ?? '').toLowerCase())?.key ?? null;
 }
 
-export function suggestChainColor(name, role = 'insert', customAliases = []) {
-  if (role === 'monitoring') return ROLE_DEFAULT_COLORS.monitoring;
+export function recognizeChainCategory(name, customAliases = []) {
   const label = normalizeChainLabel(name);
-  // Le rôle FX est prioritaire : toutes les variantes de reverb et delay restent roses.
-  if (role === 'fx') {
-    if (builtins.find(([key, names]) => key === 'reverb' && names.some(alias => containsAlias(label, alias)))) return colorForCategory('reverb');
-    if (builtins.find(([key, names]) => key === 'delay' && names.some(alias => containsAlias(label, alias)))) return colorForCategory('delay');
-    return ROLE_DEFAULT_COLORS.fx;
-  }
-  const personalized = [...customAliases].filter(item => typeof item?.alias === 'string' && categoryByKey.has(item.category))
+  if (!label) return null;
+  const personalized = customAliases.filter(item => typeof item?.alias === 'string' && categoryByKey.has(item.category))
     .sort((a, b) => normalizeChainLabel(b.alias).length - normalizeChainLabel(a.alias).length);
-  const override = personalized.find(item => containsAlias(label, item.alias));
-  if (override) return colorForCategory(override.category);
-  for (const [category, names] of builtins) {
-    if (names.some(alias => containsAlias(label, alias))) return colorForCategory(category);
+  const rules = [...personalized.map(({ alias, category }) => [category, [alias]]), ...builtins];
+  let bestPosition = Infinity;
+  let match = null;
+  for (const [category, names] of rules) {
+    for (const alias of names) {
+      const position = aliasPosition(label, alias);
+      // À position égale, conserver les priorités historiques du dictionnaire.
+      if (position >= 0 && position < bestPosition) {
+        bestPosition = position;
+        match = category;
+      }
+    }
   }
-  return ROLE_DEFAULT_COLORS[role] ?? ROLE_DEFAULT_COLORS.insert;
+  return match;
+}
+
+export function suggestChainColor(name, role = 'insert', customAliases = []) {
+  return colorForCategory(recognizeChainCategory(name, customAliases)) ??
+    ROLE_DEFAULT_COLORS[role] ?? ROLE_DEFAULT_COLORS.insert;
+}
+
+export const DEFAULT_FAMILY_ORDER = Object.freeze(COLOR_GROUPS.map(group => group.family));
+
+export function validateFamilyOrder(order) {
+  if (!Array.isArray(order) || new Set(order).size !== DEFAULT_FAMILY_ORDER.length ||
+      order.length !== DEFAULT_FAMILY_ORDER.length || order.some(family => !DEFAULT_FAMILY_ORDER.includes(family)))
+    throw new TypeError('L’ordre doit contenir les neuf familles une seule fois.');
+  return [...order];
+}
+
+export function familyRank(chain, order, aliases) {
+  const category = chain.metadata?.associatedCategory ?? chain.associatedCategory ?? recognizeChainCategory(chain.name, aliases);
+  return order.indexOf(categoryByKey.get(category)?.family);
+}
+
+// Une insertion ne doit jamais inverser deux chaînes existantes.
+export function familyInsertionIndex(existing, chain, order, aliases) {
+  const rank = familyRank(chain, order, aliases);
+  if (rank < 0) return undefined;
+  let after = 0;
+  let before = existing.length;
+  existing.forEach((item, index) => {
+    const other = familyRank(item, order, aliases);
+    if (other >= 0 && other <= rank) after = index + 1;
+    if (other > rank) before = Math.min(before, index);
+  });
+  if (after > before) return null;
+  return before;
+}
+
+export function roleInsertionIndex(existing, role) {
+  const priority = { insert: 0, fx: 1, monitoring: 2 };
+  const lastSame = existing.findLastIndex(chain => chain.role === role);
+  if (lastSame >= 0) return lastSame + 1;
+  const firstLater = existing.findIndex(chain => (priority[chain.role] ?? 3) > (priority[role] ?? 3));
+  return firstLater >= 0 ? firstLater : existing.length;
+}
+
+// Le tableau garde les positions des lignes sans famille.
+export function orderNewChainsByFamily(chains, familyOrder, aliases) {
+  const order = validateFamilyOrder(familyOrder);
+  const ranked = chains.map(chain => ({ chain, rank:familyRank(chain, order, aliases) }));
+  const sorted = ranked.filter(item => item.rank >= 0).sort((a,b) => a.rank - b.rank);
+  let index = 0;
+  return ranked.map(item => item.rank < 0 ? item.chain : sorted[index++].chain);
 }

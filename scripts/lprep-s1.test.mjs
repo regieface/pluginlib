@@ -19,7 +19,7 @@ test('la fenêtre S1 est modale, stable et sépare en-tête, tableau défilant e
   assert.match(html, /id="session-draft-rows"/);
   assert.match(html, /Nom de session/);
   assert.match(html, /Machine cible/);
-  assert.match(html, /Profil d’environnement/);
+  assert.match(html, /Profil audio/);
   assert.match(html, /Créer la session/);
   assert.match(css, /#create-session-form[^}]*grid-template-rows: auto minmax\(0, 1fr\) auto/);
   assert.match(css, /\.session-chain-table-wrap[^}]*overflow-y: auto/);
@@ -55,6 +55,11 @@ test('une réduction vierge est directe et une ligne renseignée exige confirmat
   let draft = fresh();
   draft = applySessionChainCount(draft, planSessionChainCount(draft, 'insert', 2, idFactory));
   assert.equal(planSessionChainCount(draft, 'insert', 1, idFactory).confirmationRequired, false);
+  const manualColorIds = new Set([draft.chains[1].draftChainId]);
+  assert.equal(planSessionChainCount(draft, 'insert', 1, idFactory, { manualColorIds }).confirmationRequired, true);
+  draft.chains[1].associatedCategory = 'kick';
+  assert.equal(planSessionChainCount(draft, 'insert', 1, idFactory).confirmationRequired, true);
+  delete draft.chains[1].associatedCategory;
   draft.chains[1].name = 'Voix';
   const plan = planSessionChainCount(draft, 'insert', 1, idFactory);
   assert.equal(plan.confirmationRequired, true);

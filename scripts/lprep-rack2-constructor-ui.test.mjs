@@ -26,8 +26,16 @@ test('le mode natif désactive les opérations JSON et interdit l’écrasement 
   assert.match(app, /if \(rack2Workspace\) \{ saveRack2WorkspaceCopy\(\); return; \}/);
   assert.match(app, /'new-project', 'rename-project', 'open-project', 'export-project'/);
   assert.match(app, /'demo-project', 'target-machine', 'sample-rate', 'undo', 'redo'/);
-  assert.match(html, /L’enregistrement télécharge uniquement une nouvelle copie \.rack2, jamais l’original/);
+  assert.match(html, /L’export télécharge une nouvelle copie \.rack2 et préserve l’original/);
   assert.doesNotMatch(app, /fileHandle\.createWritable|showSaveFilePicker|writeFileSync\(/);
+});
+
+test('ClearPatch natif exige confirmation et applique un aperçu atomique', () => {
+  assert.match(app, /const plan = workspace\.previewClearPatch\(\)/);
+  assert.match(app, /CLEAR PATCH retirera les/);
+  assert.match(app, /if \(rack2Workspace !== workspace\)/);
+  assert.match(app, /plan\.apply\(\)/);
+  assert.doesNotMatch(app, /#\('clear-patch'\)\.disabled = true;/);
 });
 
 test('les événements natifs et leurs patchs opaques ne touchent pas au modèle JSON', () => {

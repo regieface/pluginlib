@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {attestValidatedAUPair, planAttestedCrossSessionAUInsertion} from '../lprep/lprep-rack2-au-attested.mjs';
+const source=readFileSync(new URL('../lprep/lprep-rack2-au-attested.mjs',import.meta.url),'utf8');
+const mono='a7f752bdc532e7300e5130a4ccc52a7de18763456991477254c5ef3e6d22ef49';
+const stereo='74f8075c3eb9a7a271b252a494be8a8eea13a8dc4736411e1e82ab6156e237cb';
+const after='49e5ede01ef2daa994be959f4d0e5121111836917b8a095e8301440d177b1a57';
+test('STEREO-48-compatible: mono preserved',()=>assert.ok(source.includes(mono)));
+test('STEREO-48-compatible: stereo before unique',()=>assert.equal(source.split("beforeSha:'"+stereo+"'").length,2));
+test('STEREO-48-compatible: stereo after unique',()=>assert.equal(source.split("afterSha:'"+after+"'").length,2));
+test('STEREO-48-compatible: the standalone fixed proofs remain mono and stereo',()=>{
+  const standalone = source.split('const LP_PROOFS=')[1].split('async function digest')[0];
+  assert.equal((standalone.match(/beforeSha:/g)||[]).length,2);
+});
+test('STEREO-48-compatible: distinct mono/stereo identifiers',()=>{assert.match(source,/pluginId:'7b78640200000000'/);assert.match(source,/pluginId:'7374070000000000'/);});
+test('STEREO-48-compatible: stereo 2x2',()=>assert.match(source,/lpVersion:'2026.1.0', inputCount:2, outputCount:2/));
+test('STEREO-48-compatible: exact LP output checksum',()=>assert.match(source,/7f770ef96a16150da6a1fd99c180675e94ecc87450b32a965c691ab86e7567da/));
+test('STEREO-48-compatible: approval imported and retained',()=>assert.match(source,/import \{matchingLocalAUApproval\} from '.\/lprep-rack2-au-approval.mjs';/));
+test('STEREO-48-compatible: approval checks retained',()=>assert.match(source,/matchingLocalAUApproval\(localApproval,a,b,evidence\)/));
+test('STEREO-48-compatible: native inspection retained',()=>assert.match(source,/inspectRack2NativeAUAppendEvidence\(referenceBefore,donorAfter,evidenceOptions\)/));
+test('STEREO-48-compatible: native writer retained',()=>assert.match(source,/experimentGraftQualifiedAU\(targetBytes,referenceBefore,donorAfter,targetChainId,proof.evidenceOptions\)/));
+test('STEREO-48-compatible: graph preservation retained',()=>assert.match(source,/JSON.stringify\(next.connections\)!==JSON.stringify\(original.connections\)/));
+test('STEREO-48-compatible: invalid pair refuses',async()=>{const b=new Uint8Array(40).fill(15);await assert.rejects(attestValidatedAUPair(b,b),/Couple AU non validé/);});
+test('STEREO-48-compatible: invalid target refuses',async()=>{const b=new Uint8Array(40).fill(15);await assert.rejects(planAttestedCrossSessionAUInsertion(b,b,b,'KICK'),/Session cible|chaîne sélectionnée/);});
